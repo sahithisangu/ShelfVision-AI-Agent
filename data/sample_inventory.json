@@ -1,0 +1,6 @@
+[
+  {"product":"Atta","stock_units":18,"daily_demand_units":3,"unit":"packs","confidence":"medium"},
+  {"product":"Rice","stock_units":25,"daily_demand_units":5,"unit":"packs","confidence":"medium"},
+  {"product":"Oil","stock_units":12,"daily_demand_units":3,"unit":"bottles","confidence":"medium"},
+  {"product":"Sugar","stock_units":6,"daily_demand_units":3,"unit":"packs","confidence":"low"}
+]
