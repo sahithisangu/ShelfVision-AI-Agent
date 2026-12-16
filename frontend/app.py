@@ -253,19 +253,29 @@ elif page == "Inventory":
     elif not load_error:
         st.info("No inventory items returned by the backend.")
 
+
 elif page == "Owner Confirmation":
     st.subheader("Quick owner confirmation")
     st.write("ShelfVision can ask a short question when an inventory estimate is uncertain.")
+
+    if "confirmation_result" in st.session_state:
+        confirmation = st.session_state.confirmation_result
+        st.success(confirmation.get("message", "Owner confirmation recorded."))
+        if confirmation.get("note"):
+            st.caption(confirmation["note"])
+
     if inventory:
         product_names = [x.get("product") for x in inventory if x.get("product")]
         selected_product = st.selectbox("Product to confirm", product_names)
         st.info(f"**Is {selected_product} still available in the store?**")
+
         answer = st.radio(
             "Your answer",
             ["yes", "no"],
             format_func=lambda x: "Yes, available" if x == "yes" else "No, out of stock",
             horizontal=True,
         )
+
         if st.button("Submit confirmation", type="primary"):
             result, error = api_request(
                 "POST",
@@ -275,10 +285,9 @@ elif page == "Owner Confirmation":
             if error:
                 show_error(error)
             else:
-                st.success(result.get("message", "Owner confirmation recorded."))
-                st.caption(result.get("note", ""))
                 st.session_state.confirmation_result = result
                 st.rerun()
+
         st.caption("Text-based interaction only. Microphone and speech recognition are not implemented.")
     else:
         st.info("Inventory is unavailable. Connect the backend to confirm stock.")
