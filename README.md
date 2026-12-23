@@ -1,43 +1,47 @@
-# ShelfVision — Hackathon MVP
+# ShelfVision — AI Restocking Assistant
 
 **Spot the gap. Restock before zero.**
 
-ShelfVision is a prototype of the kirana-store restocking assistant described in the Paytm Build for India AI Hackathon pitch. It demonstrates this workflow:
+ShelfVision is a hackathon MVP for a kirana-store restocking assistant. The backend provides persistent inventory management, stock estimates, owner confirmation, and draft restocking orders.
 
-1. Upload a shelf photo.
-2. Review clearly labelled sample product-recognition output.
-3. Estimate stock depletion using starting stock and synthetic payment-pattern demand signals.
-4. Record an owner confirmation when the estimate is uncertain.
-5. Compare simulated distributors and prepare an order draft for owner approval.
+## Current implementation
 
-> **Honest prototype scope:** This MVP uses deterministic sample inventory and synthetic demand patterns. Shelf-photo recognition and distributor catalogues are simulated. It does not connect to Paytm, banks, live distributors, or WhatsApp. QR payment timing/amounts are only indirect demand signals and do not identify purchased products.
+- **FastAPI backend:** REST endpoints with request validation and Swagger documentation.
+- **SQLite persistence:** inventory and demo order drafts remain available after restarting the API.
+- **Inventory management:** create, view, update, and delete products.
+- **Stock estimation:** days-to-zero and reorder quantity from configured sample demand assumptions.
+- **Shelf upload:** validates and receives an image; the returned recognition examples are explicitly simulated.
+- **Owner confirmation:** text-based yes/no flow; this is not speech recognition.
+- **Restocking:** simulated distributor comparison and owner-approved demo order drafts.
+
+> **Important scope boundary:** This repository does not currently connect to Paytm, bank accounts, real distributor catalogues, WhatsApp, or a production shelf-recognition model. Demand numbers and distributor offers are sample values. Payment patterns are indirect signals and must not be treated as product-level sales records.
 
 ## Architecture
 
 ```text
-Streamlit owner interface
-        |
-        v
+Streamlit frontend
+       |
+       | HTTP requests
+       v
 FastAPI application
-        |
-        +--> Shelf / invoice vision responsibility (image upload + labelled demo output)
-        +--> Stock estimator (sample starting stock + synthetic demand prior)
-        +--> Voice loop (text-based yes/no confirmation simulation)
-        +--> Restock agent (simulated distributor comparison + order draft)
-        |
-        v
-In-memory demo data (replaceable with PostgreSQL)
+       |
+       +--> Inventory API
+       +--> Shelf upload endpoint (validation + clearly labelled demo output)
+       +--> Stock estimator
+       +--> Owner confirmation endpoint (text simulation)
+       +--> Restock/order endpoints
+       |
+       v
+SQLite database (data/shelfvision.db)
 ```
 
-The pitch proposes a central AI Agent Orchestrator coordinating four agents: Shelf & Invoice Vision, Stock Estimator, Voice Loop, and Restock Agent. The MVP exposes these responsibilities as separate API routes/modules.
+The SQLite file is generated locally and excluded from Git. The initial sample inventory is inserted only when the database is first created.
 
-## Technology
+## Run locally
 
-The proposed production stack includes Flutter, Python/FastAPI, PostgreSQL, Gemini Vision, Document AI OCR, STT/TTS, WhatsApp, and Google Cloud. This small local MVP currently uses **Streamlit + FastAPI + Python** and sample data. Other integrations are future milestones, not completed features.
+Use Python 3.10 or newer.
 
-## Run locally (Python 3.10+)
-
-Create and activate a virtual environment:
+### 1. Create and activate a virtual environment
 
 **Windows PowerShell**
 ```powershell
@@ -51,54 +55,86 @@ python3 -m venv .venv
 source .venv/bin/activate
 ```
 
-Install packages:
+### 2. Install dependencies
+
 ```bash
+python -m pip install --upgrade pip
 pip install -r requirements.txt
 ```
 
-Start the API in terminal 1:
+### 3. Start the backend
+
+From the repository root:
+
 ```bash
 uvicorn backend.main:app --reload --port 8000
 ```
 
-Start the interface in terminal 2:
+Open the interactive API docs at http://127.0.0.1:8000/docs.
+
+### 4. Start the Streamlit frontend
+
+Open a second terminal, activate the same virtual environment, and run:
+
 ```bash
 streamlit run frontend/app.py
 ```
 
-Open the Streamlit URL displayed in the terminal. API documentation: http://127.0.0.1:8000/docs.
+By default, the frontend connects to http://127.0.0.1:8000. To use another API URL, set `SHELFVISION_API_URL`.
 
-## Demo flow
+### 5. Run tests
 
-1. Upload a shelf photo. The endpoint accepts it and returns explicitly labelled simulated recognition output.
-2. Review estimated stock and days-to-zero.
-3. Submit a yes/no owner confirmation using the text-based voice-loop simulation.
-4. Generate a simulated distributor comparison and restocking draft.
-5. Approve the draft in the demo. No real purchase order or WhatsApp message is sent.
+```bash
+python -m pytest -v
+```
 
 ## API endpoints
 
-- `GET /health` — health check
-- `GET /inventory` — sample inventory
-- `POST /shelf/analyze` — accepts an image and returns labelled sample recognition output
-- `POST /stock/estimate` — calculates days-to-zero
-- `POST /voice/confirm` — records a yes/no owner correction
-- `POST /restock/draft` — generates a simulated order draft
-- `POST /orders/{order_id}/approve` — marks the draft approved in the demo only
+| Method | Endpoint | Purpose |
+|---|---|---|
+| GET | `/health` | Backend health check |
+| GET | `/inventory` | List inventory |
+| POST | `/inventory` | Add a product |
+| PUT | `/inventory/{product}` | Update product fields |
+| DELETE | `/inventory/{product}` | Remove a product |
+| POST | `/shelf/analyze` | Validate and receive a shelf image |
+| POST | `/stock/estimate` | Calculate days-to-zero and reorder quantities |
+| POST | `/voice/confirm` | Record a text-based owner confirmation |
+| POST | `/restock/draft` | Generate and save a simulated order draft |
+| GET | `/orders` | List saved demo orders |
+| GET | `/orders/{order_id}` | Retrieve one order |
+| POST | `/orders/{order_id}/approve` | Approve an order in the demo only |
 
-## Privacy and safety
+## Example API requests
 
-- Use only synthetic demo data.
-- Do not upload payer identities, bank statements, payment screenshots, or personal customer information.
-- Never store UPI PINs, OTPs, passwords, or API secrets in this repository.
-- No real Paytm or bank connection is present.
+Add an inventory item:
 
-## Next milestones
+```bash
+curl -X POST http://127.0.0.1:8000/inventory \
+  -H "Content-Type: application/json" \
+  -d '{"product":"Tea","stock_units":10,"daily_demand_units":2,"unit":"packs"}'
+```
 
-- Integrate a real vision model and confidence scoring for shelf images.
-- Add invoice OCR and owner validation of extracted quantities.
-- Add PostgreSQL persistence.
-- Add Hindi/English speech-to-text and text-to-speech.
-- Use permitted transaction data only where access, consent, and permissions allow.
-- Integrate real distributor catalogues and WhatsApp after obtaining required access.
-- Add authentication, audit logs, encryption, retention controls, and privacy review before any pilot.
+Update its stock:
+
+```bash
+curl -X PUT http://127.0.0.1:8000/inventory/Tea \
+  -H "Content-Type: application/json" \
+  -d '{"stock_units":7}'
+```
+
+## Next development milestones
+
+1. Integrate and evaluate a real shelf/product recognition model.
+2. Add invoice OCR with owner verification of extracted quantities.
+3. Add a real voice interface with speech-to-text and text-to-speech.
+4. Replace sample demand assumptions with consented, appropriately aggregated data sources.
+5. Integrate real distributor catalogues and order channels only after obtaining authorized access.
+6. Add authentication, authorization, audit logs, backups, and privacy controls before any real-store pilot.
+
+## Privacy and security
+
+- Keep credentials and API keys in environment variables; never commit secrets.
+- Do not upload customer personal information, payer identities, bank statements, UPI PINs, or OTPs.
+- The local SQLite database contains only prototype inventory and order data.
+- Demo approval does not send any real purchase order.
