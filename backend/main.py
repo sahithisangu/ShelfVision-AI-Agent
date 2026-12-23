@@ -66,9 +66,10 @@ def inventory() -> dict[str, list[dict[str, Any]]]:
 @app.post("/inventory", status_code=201)
 def create_inventory_item(request: ProductCreate) -> dict[str, Any]:
     product = request.product.strip()
-    if not product:
-        raise HTTPException(status_code=422, detail="Product name cannot be blank.")
-    item = add_product(product, request.stock_units, request.daily_demand_units, request.unit)
+    unit = request.unit.strip()
+    if not product or not unit:
+        raise HTTPException(status_code=422, detail="Product name and unit cannot be blank.")
+    item = add_product(product, request.stock_units, request.daily_demand_units, unit)
     if item is None:
         raise HTTPException(status_code=409, detail="A product with this name already exists.")
     return {"item": item}
@@ -81,6 +82,8 @@ def edit_inventory_item(product: str, request: ProductUpdate) -> dict[str, Any]:
         raise HTTPException(status_code=400, detail="Provide at least one field to update.")
     if "unit" in changes and changes["unit"] is not None:
         changes["unit"] = changes["unit"].strip()
+        if not changes["unit"]:
+            raise HTTPException(status_code=422, detail="Unit cannot be blank.")
     item = update_product(product, changes)
     if item is None:
         raise HTTPException(status_code=404, detail="Product not found.")
@@ -157,8 +160,8 @@ def voice_confirm(request: VoiceConfirmation) -> dict[str, Any]:
 
 @app.post("/restock/draft", status_code=201)
 def restock_draft() -> dict[str, Any]:
-    order = build_order(estimate_stock(get_inventory()))
-    return {"order": save_order(order)}
+    # Return the order object at the top level to preserve the existing Streamlit UI contract.
+    return save_order(build_order(estimate_stock(get_inventory())))
 
 
 @app.get("/orders")
