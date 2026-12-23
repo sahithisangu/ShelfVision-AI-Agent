@@ -38,6 +38,11 @@ def test_inventory_create_update_and_delete(client):
     updated = client.put("/inventory/Tea", json={"stock_units": 7})
     assert updated.status_code == 200
     assert updated.json()["item"]["stock_units"] == 7
+    null_update = client.put("/inventory/Tea", json={"unit": None})
+    assert null_update.status_code == 400
+    unchanged = client.get("/inventory").json()["items"]
+    tea = next(item for item in unchanged if item["product"] == "Tea")
+    assert tea["stock_units"] == 7
 
     deleted = client.delete("/inventory/Tea")
     assert deleted.status_code == 200

@@ -77,7 +77,7 @@ def create_inventory_item(request: ProductCreate) -> dict[str, Any]:
 
 @app.put("/inventory/{product}")
 def edit_inventory_item(product: str, request: ProductUpdate) -> dict[str, Any]:
-    changes = request.model_dump(exclude_unset=True)
+    changes = request.model_dump(exclude_unset=True, exclude_none=True)
     if not changes:
         raise HTTPException(status_code=400, detail="Provide at least one field to update.")
     if "unit" in changes and changes["unit"] is not None:
