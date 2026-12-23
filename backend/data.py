@@ -6,9 +6,10 @@ choose another location. Do not commit the generated .db file.
 import json
 import os
 import sqlite3
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterator
 
 DB_PATH = Path(os.getenv("SHELFVISION_DB_PATH", "data/shelfvision.db"))
 
@@ -34,13 +35,26 @@ def _connect() -> sqlite3.Connection:
     return connection
 
 
+@contextmanager
+def _connection() -> Iterator[sqlite3.Connection]:
+    connection = _connect()
+    try:
+        yield connection
+        connection.commit()
+    except Exception:
+        connection.rollback()
+        raise
+    finally:
+        connection.close()
+
+
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
 def initialize_database() -> None:
     """Create tables and seed sample inventory only when the table is empty."""
-    with _connect() as connection:
+    with _connection() as connection:
         connection.execute(
             """
             CREATE TABLE IF NOT EXISTS inventory (
@@ -81,7 +95,7 @@ def initialize_database() -> None:
 
 
 def get_inventory() -> list[dict[str, Any]]:
-    with _connect() as connection:
+    with _connection() as connection:
         rows = connection.execute(
             "SELECT product, stock_units, daily_demand_units, unit, confidence, updated_at "
             "FROM inventory ORDER BY product"
@@ -90,7 +104,7 @@ def get_inventory() -> list[dict[str, Any]]:
 
 
 def get_product(product: str) -> dict[str, Any] | None:
-    with _connect() as connection:
+    with _connection() as connection:
         row = connection.execute(
             "SELECT product, stock_units, daily_demand_units, unit, confidence, updated_at "
             "FROM inventory WHERE product = ?",
@@ -101,7 +115,7 @@ def get_product(product: str) -> dict[str, Any] | None:
 
 def add_product(product: str, stock_units: int, daily_demand_units: float, unit: str) -> dict[str, Any] | None:
     try:
-        with _connect() as connection:
+        with _connection() as connection:
             connection.execute(
                 """
                 INSERT INTO inventory
@@ -123,7 +137,7 @@ def update_product(product: str, changes: dict[str, Any]) -> dict[str, Any] | No
 
     assignments = ", ".join(f"{column} = ?" for column in updates)
     values = list(updates.values()) + [_now(), product.strip()]
-    with _connect() as connection:
+    with _connection() as connection:
         cursor = connection.execute(
             f"UPDATE inventory SET {assignments}, updated_at = ? WHERE product = ?",
             values,
@@ -138,7 +152,7 @@ def update_stock(product: str, stock_units: int) -> dict[str, Any] | None:
 
 
 def delete_product(product: str) -> bool:
-    with _connect() as connection:
+    with _connection() as connection:
         cursor = connection.execute("DELETE FROM inventory WHERE product = ?", (product.strip(),))
         return cursor.rowcount > 0
 
@@ -146,7 +160,7 @@ def delete_product(product: str) -> bool:
 def save_order(order: dict[str, Any]) -> dict[str, Any]:
     now = _now()
     payload = dict(order)
-    with _connect() as connection:
+    with _connection() as connection:
         connection.execute(
             """
             INSERT INTO orders (order_id, status, payload_json, created_at, updated_at)
@@ -158,7 +172,7 @@ def save_order(order: dict[str, Any]) -> dict[str, Any]:
 
 
 def get_order(order_id: str) -> dict[str, Any] | None:
-    with _connect() as connection:
+    with _connection() as connection:
         row = connection.execute(
             "SELECT payload_json FROM orders WHERE order_id = ?", (order_id,)
         ).fetchone()
@@ -166,7 +180,7 @@ def get_order(order_id: str) -> dict[str, Any] | None:
 
 
 def list_orders() -> list[dict[str, Any]]:
-    with _connect() as connection:
+    with _connection() as connection:
         rows = connection.execute(
             "SELECT payload_json FROM orders ORDER BY created_at DESC"
         ).fetchall()
@@ -181,7 +195,7 @@ def approve_order(order_id: str) -> dict[str, Any] | None:
         return order
     order["status"] = "approved_in_demo"
     now = _now()
-    with _connect() as connection:
+    with _connection() as connection:
         connection.execute(
             "UPDATE orders SET status = ?, payload_json = ?, updated_at = ? WHERE order_id = ?",
             (order["status"], json.dumps(order), now, order_id),
