@@ -47,7 +47,7 @@ def test_inventory_create_update_and_delete(client):
 def test_restock_order_is_saved_and_requires_approval(client):
     draft = client.post("/restock/draft")
     assert draft.status_code == 201
-    order = draft.json()["order"]
+    order = draft.json()
     assert order["approval_required"] is True
     assert order["status"] == "draft_pending_owner_approval"
 
